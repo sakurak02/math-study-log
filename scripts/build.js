@@ -272,7 +272,7 @@ function createCategoryIndex(logs) {
       : `<p class="category-empty">学習記録はまだありません。</p>`;
   };
   const chapter = (category, label) => `<details class="category-chapter" data-category-name="${escapeAttribute(category)}"><summary>${escapeHtml(label)}</summary>${list(category)}</details>`;
-  const known = new Set(["未分類"]);
+  const known = new Set(["未分類", "総合演習"]);
   const subjects = [...categorySubjects].map(([subject, chapters]) => {
     if (!chapters.length) return chapter(subject, subject);
     return `<details class="category-subject"><summary>${subject}</summary><div class="category-chapters">${chapters.map((name) => {
@@ -285,6 +285,7 @@ function createCategoryIndex(logs) {
   for (const category of grouped.keys()) {
     if (!known.has(category)) subjects.push(chapter(category, category));
   }
+  subjects.push(chapter("総合演習", "総合演習"));
   return `<section class="category-index" aria-labelledby="category-title"><h2 class="daily-log-kicker" id="category-title">CATEGORY</h2><div class="category-subjects">${subjects.join("\n")}</div></section>`;
 }
 

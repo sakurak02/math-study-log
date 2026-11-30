@@ -303,6 +303,44 @@ function categorySection(page, category) {
   return page.split(`data-category-name="${category}"`)[1]?.split("</details>")[0] || "";
 }
 
+test("comprehensive practice stays last and supports single and mixed photo categories", (t) => {
+  const build = fixture(t, {
+    "logs/2026/11/30/20261130.md": "---\ncategory: 総合演習\n---\n\n共通テストの過去問を復習。",
+    "logs/2026/11/30/20261130-1.webp": createVp8xWebp(),
+    "logs/2026/11/29/20261129.md": "---\ncategories:\n  - category: 総合演習\n    images: [1]\n  - category: 数学III｜積分法\n    images: [2]\n---\n\n数学検定の過去問と積分の復習。",
+    "logs/2026/11/29/20261129-1.webp": createVp8xWebp(),
+    "logs/2026/11/29/20261129-2.webp": createVp8xWebp(),
+    "logs/2026/11/28/20261128.md": "---\ncategory: 自由分類\n---\n既存の自由入力。"
+  });
+  assert.equal(build.run().status, 0);
+  const home = build.read("public/study-log.html");
+  const categories = [...home.matchAll(/data-category-name="([^"]+)"/g)].map((match) => match[1]);
+  assert.equal(categories.at(-1), "総合演習");
+  assert.equal(categories.filter((name) => name === "総合演習").length, 1);
+  const section = categorySection(home, "総合演習");
+  assert.match(section, /20261130\/[^]*共通テストの過去問を復習。[^]*20261129\/category-1.html/);
+  assert.doesNotMatch(section, /20261128/);
+  assert.match(categorySection(home, "数学III｜積分法"), /20261129\/category-2.html/);
+  assert.match(home, /class="log-category">総合演習<\/p>/);
+  const single = build.read("public/daily/20261130/index.html");
+  assert.match(single, /class="log-category">総合演習<\/p>/);
+  assert.match(single, /共通テストの過去問を復習。/);
+  const filtered = build.read("public/daily/20261129/category-1.html");
+  assert.match(filtered, /class="log-category">総合演習<\/p>/);
+  assert.match(filtered, /src="\.\/images\/20261129-1.webp"/);
+  assert.doesNotMatch(filtered, /src="\.\/images\/20261129-2.webp"/);
+  const daily = build.read("public/daily/20261129/index.html");
+  assert.match(daily, /src="\.\/images\/20261129-1.webp"/);
+  assert.match(daily, /src="\.\/images\/20261129-2.webp"/);
+  assert.match(filtered, /数学検定の過去問と積分の復習。/);
+
+  build.write("logs/2026/11/30/20261130.md", "---\ncategory: 数学B｜数列\n---\n分類を変更。");
+  assert.equal(build.run().status, 0);
+  const updated = build.read("public/study-log.html");
+  assert.doesNotMatch(categorySection(updated, "総合演習"), /20261130/);
+  assert.match(categorySection(updated, "数学B｜数列"), /20261130/);
+});
+
 test("a single category includes all of the day's photos", (t) => {
   const webp = createVp8xWebp();
   const build = fixture(t, {
@@ -434,7 +472,7 @@ test("categories appear on cards and daily pages, with text lists independent of
   assert.doesNotMatch(limits, /<img|20261017|20261016|20261015|data-daily-log-entry/);
   assert.match(categorySection(home, "数学B｜数列"), /20261017\/[^]*漸化式。/);
   assert.match(categorySection(home, "未分類"), /20261016\/[^]*20261015\//);
-  assert.equal((home.match(/data-category-name=/g) || []).length, 30);
+  assert.equal((home.match(/data-category-name=/g) || []).length, 31);
   assert.equal((home.match(/data-daily-log-entry data-category=/g) || []).length, 5);
   assertInlineScriptsParse(home);
   const sitemap = build.read("public/sitemap.xml");
@@ -736,7 +774,8 @@ test("mathlog offers two templates and keeps the existing category selection sni
   const picker = snippets["カテゴリ選択"];
   assert.equal(picker.prefix, undefined);
   const choices = picker.body[0].match(/^category: \$\{1\|(.+)\|\}$/)?.[1].split(",");
-  assert.equal(choices.length, 30);
+  assert.equal(choices.length, 31);
+  assert.deepEqual(choices.slice(-2), ["未分類", "総合演習"]);
   assert.ok(choices.includes("数学III｜積分法"));
   assert.ok(choices.includes("数学B｜数列"));
   assert.ok(choices.includes("未分類"));
