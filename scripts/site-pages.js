@@ -3,6 +3,8 @@ const path = require("node:path");
 
 const title = "ひたすら数学｜64歳からの高校数学学び直し・学習記録";
 const description = "64歳から高校数学を学び直す日々の記録。Focus Goldの学習動画や手書きの数学ノート、自作数学教材を公開しています。";
+// Set to true to restore the Focus Gold entrance without removing its link or markup.
+const showFocusGold = false;
 const youtubeUrl = "https://www.youtube.com/@sakurak02";
 
 function styles() {
@@ -82,13 +84,24 @@ a:focus-visible { outline:2px solid #9c7733; outline-offset:7px; }
 
 const footer = () => `<footer class="footer">sakurak02<span aria-hidden="true">｜</span><a href="https://sakurak02.github.io/some-clouds/">some clouds</a></footer>`;
 
+function landingStyles() {
+  return `.home-main .entrances { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+@media(max-width:600px) {
+  .home-main .entrance { min-height:150px; padding:20px 8px; }
+  .home-main .entrance + .entrance { border-top:0; border-left:1px solid var(--line); }
+  .home-main .entrance h2 { font-size:19px; letter-spacing:.025em; }
+  .home-main .entrance p { font-size:12px; letter-spacing:0; }
+}`;
+}
+
 function createLandingPage({ documentHead, siteUrl }) {
   return `<!DOCTYPE html>
 <html lang="ja">
 <head>
 ${documentHead({ title, description, url: `${siteUrl}/` })}
 <meta name="theme-color" content="#263548">
-<style>${styles()}</style>
+<style>${styles()}
+${landingStyles()}</style>
 </head>
 <body>
 <a class="skip-link" href="#main">本文へ移動</a>
@@ -100,10 +113,10 @@ ${documentHead({ title, description, url: `${siteUrl}/` })}
 </header>
 <main class="home-main" id="main">
   <nav class="entrances" aria-label="数学の学びと教材">
-    <a class="entrance" href="${youtubeUrl}">
+${showFocusGold ? `    <a class="entrance" href="${youtubeUrl}">
       <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="4" y="10" width="40" height="28" rx="4"/><path d="m20 17 12 7-12 7z"/></svg>
       <h2>Focus Gold</h2><p>学習動画</p>
-    </a>
+    </a>` : ""}
     <a class="entrance" href="./study-log.html">
       <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 12c-5-4-12-5-20-3v29c8-2 15-1 20 3 5-4 12-5 20-3V9c-8-2-15-1-20 3v29"/><path d="M10 16c3-.4 6 0 8 1m-8 6c3-.4 6 0 8 1m12-7c2-1 5-1.4 8-1m-8 8c2-1 5-1.4 8-1"/></svg>
       <h2>Study Log</h2><p>数学学習記録</p>
@@ -114,7 +127,7 @@ ${documentHead({ title, description, url: `${siteUrl}/` })}
     </a>
   </nav>
   <section class="about" aria-label="管理人紹介">
-    <p class="about-copy">文系出身。64歳から数学を学び直しています。<br>理解したことを動画で発表しながら、<br>日々の学びを記録しています。</p>
+    <p class="about-copy">文系出身。64歳から数学を学び直しています。<br>数学の世界をどこまで深く知ることができるのか。<br>日々の学びと挑戦を記録しています。</p>
     <p class="closing">果てしない道のりを、一問ずつ。</p>
   </section>
 </main>

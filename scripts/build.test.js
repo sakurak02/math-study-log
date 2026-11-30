@@ -748,7 +748,7 @@ test("log updates rebuild the study index without replacing the branded landing 
   const landing = build.read("public/index.html");
   const shop = build.read("public/shop/index.html");
   assert.match(landing, /<title>ひたすら数学｜64歳からの高校数学学び直し・学習記録<\/title>/);
-  assert.match(landing, /href="https:\/\/www.youtube.com\/@sakurak02"/);
+  assert.doesNotMatch(landing, /<h2>Focus Gold<\/h2>|href="https:\/\/www.youtube.com\/@sakurak02"/);
   assert.match(landing, /href="\.\/study-log.html"/);
   assert.match(landing, /href="\.\/shop\/"/);
   assert.match(landing, /src="\.\/assets\/infinity.svg"/);
