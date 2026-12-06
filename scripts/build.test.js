@@ -31,7 +31,7 @@ function createVp8xWebp(width = 1200, height = 1600) {
 function assertInlineScriptsParse(html) {
   for (const match of html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)) {
     if (/\bsrc=/.test(match[1])) continue;
-    assert.doesNotThrow(() => new Function(match[2]));
+    assert.doesNotThrow(() => /type="application\/ld\+json"/.test(match[1]) ? JSON.parse(match[2]) : new Function(match[2]));
   }
 }
 
@@ -41,7 +41,7 @@ function fixture(t, files = {}) {
   fs.mkdirSync(path.join(tempDir, "scripts"), { recursive: true });
   fs.copyFileSync(path.join(__dirname, "build.js"), path.join(tempDir, "scripts/build.js"));
   fs.copyFileSync(path.join(__dirname, "load-logs.js"), path.join(tempDir, "scripts/load-logs.js"));
-  for (const file of ["site-pages.js", "shop-products.html"]) {
+  for (const file of ["site-pages.js", "shop-products.html", "seo.js"]) {
     fs.copyFileSync(path.join(__dirname, file), path.join(tempDir, "scripts", file));
   }
 
@@ -59,6 +59,7 @@ function fixture(t, files = {}) {
   }
 
   return {
+    root: tempDir,
     run() {
       return spawnSync(process.execPath, [path.join(tempDir, "scripts/build.js")], {
         encoding: "utf8",
@@ -229,7 +230,7 @@ test("build creates responsive latest cards, text archives, daily pages, and sit
   const images = [...dailyPage.matchAll(/class="daily-sheet-image" src="\.\/images\/([^"]+)"/g)].map((match) => match[1]);
   const markdownSection = dailyPage.match(/<div class="daily-markdown-content">([\s\S]*?)<\/div>/)?.[1] || "";
   assert.deepEqual(images, ["20261010-1.webp", "20261010-2.webp", "20261010-10.webp"]);
-  assert.match(dailyPage, /<title>2026\.10\.10 \| 数学学習記録<\/title>/);
+  assert.match(dailyPage, /<title>2026\.10\.10 未分類｜数学学習記録｜ひたすら数学<\/title>/);
   assert.match(dailyPage, /← 学習記録へ戻る/);
   assert.match(dailyPage, /og:image" content="https:\/\/sakurak02\.github\.io\/math-study-log\/daily\/20261010\/images\/20261010-1\.webp"/);
   assert.match(markdownSection, /<ul>[\s\S]*<li>数学III<\/li>[\s\S]*<li>1ページ<\/li>[\s\S]*<li>47 関数の極限<\/li>[\s\S]*<li>48 極限値の条件から関数を考える<\/li>[\s\S]*<\/ul>/);
@@ -265,7 +266,7 @@ test("study note renders single newlines without disrupting paragraphs, headings
   const page = build.read("public/daily/20261002/index.html");
   const note = page.match(/<div class="daily-markdown-content">([\s\S]*?)<\/div>/)?.[1] || "";
 
-  assert.match(note, /<p>今日は極限を勉強した。<br>\n式 \$x\^2\$ を確認した。<br>\n少しずつ慣れていきたい。<\/p>\n<h2>復習する問題<\/h2>/);
+  assert.match(note, /<p>今日は極限を勉強した。<br>\n式 \$x\^2\$ を確認した。<br>\n少しずつ慣れていきたい。<\/p>\n<h3 class="markdown-heading-original-2">復習する問題<\/h3>/);
   assert.match(note, /<ul>\n<li>47 関数の極限<\/li>\n<li>48 極限値の条件から係数決定<\/li>\n<\/ul>\n<p>48番は少し迷った。<\/p>/);
   assert.match(page, /window\.MathJax/);
   assert.doesNotMatch(note, /<h1>|# 2026-10-02|<p>-47/);
@@ -523,7 +524,7 @@ test("free-form headings and category values render safely", (t) => {
   assert.equal(result.status, 0, result.stderr);
   const daily = build.read("public/daily/20261025/index.html");
   const home = build.read("public/study-log.html");
-  assert.match(daily, /<h1>漸化式の気づき<\/h1>/);
+  assert.match(daily, /<h3 class="markdown-heading-original-1">漸化式の気づき<\/h3>/);
   assert.match(daily, /<hr>/);
   assert.match(home, /&lt;script&gt;alert\(&quot;test&quot;\)&lt;\/script&gt;/);
   assert.doesNotMatch(home + daily, /<script>alert/);
@@ -703,7 +704,7 @@ category: '数学III｜極限'
   const page = build.read("public/daily/20261103/index.html");
   assert.match(page, /<dd>&lt;script&gt;alert\(1\)&lt;\/script&gt;<\/dd>/);
   assert.doesNotMatch(page, /<script>alert/);
-  assert.match(page, /<h1>自由な見出し<\/h1>/);
+  assert.match(page, /<h3 class="markdown-heading-original-1">自由な見出し<\/h3>/);
 });
 
 test("counts and ratings reject invalid input with the source filename", (t) => {
@@ -823,4 +824,68 @@ test("shop lists only the six existing math products with their original prices 
   assert.match(shop, /href="\.\.\/">トップページへ戻る/);
   assert.match(shop, /href="\.\.\/assets\/favicon.svg"/);
   assert.match(build.read("public/sitemap.xml"), /study-log\.html[^]*\/shop\//);
+});
+
+test("SEO metadata, category canonicals, dimensions and RSS follow log updates", (t) => {
+  const build = fixture(t, {
+    "logs/2026/12/05/20261205.md": "---\ncategories:\n  - category: 数学C｜複素数平面\n    images: [1]\n  - category: 総合演習\n    images: [2]\n---\n\n# 自分のメモ\n\nA & B < C の復習。",
+    "logs/2026/12/05/20261205-1.webp": createVp8xWebp(810, 1080),
+    "logs/2026/12/05/20261205-2.webp": createVp8xWebp(720, 1280)
+  });
+  assert.equal(build.run().status, 0);
+  const page = build.read("public/daily/20261205/index.html");
+  const filtered = build.read("public/daily/20261205/category-1.html");
+  const canonical = 'rel="canonical" href="https://sakurak02.github.io/math-study-log/daily/20261205/"';
+  assert.ok(page.includes(canonical) && filtered.includes(canonical));
+  assert.match(page, /<title>2026\.12\.05 数学C｜複素数平面 \/ 総合演習｜数学学習記録｜ひたすら数学<\/title>/);
+  assert.match(filtered, /<title>2026\.12\.05 数学C｜複素数平面｜数学学習記録｜ひたすら数学<\/title>/);
+  assert.match(page, /name="description" content="2026年12月5日の数学学習記録。/);
+  assert.equal((page.match(/<h1\b/g) || []).length, 1);
+  assert.match(page, /<h3 class="markdown-heading-original-1">自分のメモ<\/h3>/);
+  assert.match(page, /width="810" height="1080" loading="eager"/);
+  assert.match(page, /width="720" height="1280" loading="lazy"/);
+  assert.match(page, /alt="2026年12月5日 数学C｜複素数平面 \/ 総合演習の学習ノート 写真1"/);
+  assert.doesNotMatch(page, /cdn\.jsdelivr\.net\/npm\/mathjax/);
+  const feed = build.read("public/feed.xml");
+  assert.match(feed, /<rss version="2\.0"/);
+  assert.match(feed, /A &amp; B &lt; C/);
+  assert.match(feed, /<guid isPermaLink="true">https:\/\/sakurak02\.github\.io\/math-study-log\/daily\/20261205\/<\/guid>/);
+  assert.doesNotMatch(feed + build.read("public/sitemap.xml"), /category-1\.html/);
+  assert.match(build.read("public/index.html"), /rel="alternate" type="application\/rss\+xml"/);
+  build.write("logs/2026/12/05/20261205.md", "---\ncategory: 総合演習\n---\n\n復習内容を更新。 $x^2$");
+  assert.equal(build.run().status, 0);
+  assert.match(build.read("public/feed.xml"), /復習内容を更新。/);
+  assert.match(build.read("public/daily/20261205/index.html"), /cdn\.jsdelivr\.net\/npm\/mathjax/);
+});
+
+test("adding a product updates visible catalog, description and ItemList from one source", (t) => {
+  const build = fixture(t);
+  const source = fs.readFileSync(path.join(__dirname, "shop-products.html"), "utf8");
+  build.write("scripts/shop-products.html", source + '<article class="book"><img src="../assets/products/test.jpg" alt="新教材"><h3 id="new-book">新教材 A &amp; B</h3></article>');
+  assert.equal(build.run().status, 0);
+  const shop = build.read("public/shop/index.html");
+  assert.match(shop, /自作数学教材7点を紹介/);
+  const data = [...shop.matchAll(/<script type="application\/ld\+json">([^]*?)<\/script>/g)].map((match) => JSON.parse(match[1]));
+  const catalog = data.find((item) => item["@type"] === "ItemList");
+  assert.equal(catalog.numberOfItems, 7);
+  assert.equal(catalog.itemListElement.at(-1).name, "新教材 A & B");
+  assert.equal(catalog.itemListElement.at(-1).url, "https://sakurak02.github.io/math-study-log/shop/#new-book");
+  assert.match(shop, /<h2 id="new-book">新教材 A &amp; B<\/h2>/);
+  assertInlineScriptsParse(shop);
+});
+
+test("sitemap lastmod comes from committed history and survives identical rebuilds", (t) => {
+  const build = fixture(t, { "logs/2026/12/05/20261205.md": "履歴を確認。" });
+  const git = (...args) => {
+    const result = spawnSync("git", args, { cwd: build.root, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_DATE: "2026-12-05T12:00:00+09:00", GIT_COMMITTER_DATE: "2026-12-05T12:00:00+09:00" } });
+    assert.equal(result.status, 0, result.stderr);
+  };
+  git("init", "-q");
+  git("add", "scripts", "logs");
+  git("-c", "user.name=SEO test", "-c", "user.email=seo-test@example.invalid", "commit", "-qm", "fixture");
+  assert.equal(build.run().status, 0);
+  const sitemap = build.read("public/sitemap.xml");
+  assert.match(sitemap, /<lastmod>2026-12-05T12:00:00\+09:00<\/lastmod>/);
+  assert.equal(build.run().status, 0);
+  assert.equal(build.read("public/sitemap.xml"), sitemap);
 });

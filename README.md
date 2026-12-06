@@ -128,3 +128,40 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory public
 ```
 
 ブラウザで `http://127.0.0.1:4173/` を開きます。終了はターミナルで `Control + C`。npmが使える環境では従来どおり `npm test` と `npm run build` も同じ処理です。本番への反映は、完成画面の確認後に行ってください。
+
+## SEO・RSSの自動生成と確認
+
+学習記録や教材を追加したときの普段の手順は変わりません。従来の `npm run build` でHTML・サイトマップ・RSSをまとめて生成します。
+
+- 日別のtitle・description・画像altは、既存の日付、カテゴリー、教材、範囲、記録メモから生成します。新しい入力欄は不要です。
+- カテゴリー別の写真表示URLは維持し、canonicalは同じ日の全写真・本文を持つ日別ページに統一します。サイトマップにはこの正規URLを掲載します。
+- `sitemap.xml` の `lastmod` は、該当する記録・画像・生成コードなどのGit最終コミット日時です。ビルド日時を更新日として使いません。履歴のない環境では省略します。Actionsのcheckoutは完全な履歴を取得します。
+- RSSは [`feed.xml`](https://sakurak02.github.io/math-study-log/feed.xml)。直近30件の学習記録を日付の新しい順に配信します。pubDateは記録日の日本時間0時として表現し、実際の投稿時刻を示すものではありません。headの自動検出リンクとStudy LogのRSSリンクから利用できます。
+- 教材は引き続き `scripts/shop-products.html` が単一の入力元です。既存の形式で商品を追加すると、表示、教材件数を含むdescription、ItemList構造化データが自動更新されます。見出しID・商品名・画像を必須として検査します。価格や在庫・評価を推測して構造化データに追加しません。
+- WebPヘッダーから取得した画像寸法をHTMLに付け、表示領域を先に確保します。日別の最初の画像は通常読み込み、後続は遅延読み込みです。MathJaxは本文に数式区切りがある場合だけ読み込みます。画像データの加工・削除は行いません。
+- `node scripts/check-seo.js`（または `npm run check:seo`）は、title・descriptionの欠落/重複、canonical、h1、noindex/nofollow、alt、内部参照、サイトマップ、RSS、JSON-LDを検査します。Actionsでもビルド後・公開前に必ず実行します。
+
+### 2026年12月6日の調査結果
+
+| 確認項目 | 調査結果・対応 |
+| --- | --- |
+| サイトマップ | 改善前もHTTP 200、`application/xml`、UTF-8で正常。26URLはすべてHTTP 200。既存の自動生成を拡張し、正規URLとGit履歴による更新日を掲載。 |
+| クロール制限 | 調査対象ページにnoindex・nofollow・X-Robots-Tagによる禁止は確認されず。認証やリダイレクトもなし。 |
+| robots.txt | `/math-study-log/robots.txt` は200でAllow。ホスト直下 `/robots.txt` は404。Googleがクロール規則に使うのはホスト直下で、404はクロール禁止を意味しない。サブディレクトリのrobots.txtだけをサイトマップ発見の根拠にはしない。別リポジトリやホスト直下は変更していない。 |
+| title・description | 日付中心のタイトルを、既存の学習内容・サイト名が伝わる形に改善。本文が空でも日付・分野・写真枚数から固有の説明を生成。現在非表示の動画入口に合わせ、トップのdescriptionも実際の表示内容に一致させた。 |
+| canonical | トップ・Study Log・Shop・日別は既存URLを維持。近接した内容を持つカテゴリ別ページは日別本体へ統一。 |
+| HTML・見出し | 元Markdownの自由な見出しがページのh1と競合しないよう、記録メモ内はh3以下へ正規化。文字サイズは元の見出しに対応するCSSで維持。紹介見出しをh2に修正。 |
+| 内部リンク | 既存の静的な最新記録・年月・カテゴリー・前後日リンクを維持。Study Log・日別から教材、ShopからStudy Logへ相互リンクを補強。JavaScriptを実行しなくても日別へのリンクがある。 |
+| 画像alt | 以前もaltは存在。学習写真のaltを日付・カテゴリー・範囲・写真番号に応じた説明へ改善。装飾画像の空altは維持。 |
+| モバイル・速度 | 390pxと1280pxで表示と横はみ出し、写真・教材表示を確認。寸法指定、遅延読み込み、不要なMathJax読み込み削減を実施。Core Web Vitalsの実ユーザーデータやLighthouseスコアは未取得。 |
+| RSS | 改善前は未実装（feed.xml・rss.xmlとも404）。既存の記録データからfeed.xmlを自動生成し、重複した記録管理は追加していない。 |
+
+ローカルでは27テスト成功、30HTMLページ・26サイトマップURL・400内部参照・22RSS記事の検査とXML構文解析が成功しています。既存のMarkdown・画像・カテゴリー選択・GA測定ID `G-LTZZZFVRKP` は維持しています。`google*.html`、CNAME、.nojekyllなどの既存の保護対象も生成時に維持します。GitHubへのpush後は、対象コミットのActions成功と、公開サイトのHTTP応答・内容を照合して反映を確認します。
+
+### 未解決・外部で確認が必要な点
+
+- Search Consoleの「取得エラー」は今回のHTTP検査で再現せず、原因を断定できません。Googlebot名のUser-Agentによる取得テストも200でしたが、これは本物のGooglebotによる取得やGoogle内部の処理完了を証明しません。
+- Search Consoleアカウント内の詳細な失敗理由・最終読み込み日時・Googleが選択したcanonicalは未確認です。既存プロパティで `https://sakurak02.github.io/math-study-log/sitemap.xml` の詳細を確認し、必要に応じて同じURLを再送信してください。プロパティや所有権設定を作り直す必要はありません。
+- HTTP 200・公開URLテスト成功・サイトマップ送信は、全ページのインデックス登録や検索表示回数の増加を保証するものではありません。公開反映後の取得結果と検索データの推移はGoogle側での再処理を待って確認します。
+
+根拠：[Googleのサイトマップ作成ガイド](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap)、[robots.txtの解釈](https://developers.google.com/crawling/docs/robots-txt/robots-txt-spec)、[Search Consoleのサイトマップレポート](https://support.google.com/webmasters/answer/7451001)。

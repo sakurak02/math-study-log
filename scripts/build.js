@@ -3,6 +3,7 @@ const path = require("node:path");
 const MarkdownIt = require("markdown-it");
 const { loadLogs } = require("./load-logs");
 const { createLandingPage, createShopPage } = require("./site-pages");
+const { jsonLd, lastModified, webpSize } = require("./seo");
 
 const rootDir = path.resolve(__dirname, "..");
 const publicDir = path.join(rootDir, "public");
@@ -138,13 +139,15 @@ function socialMetaTags({ title, description, url, image }) {
 <meta name="twitter:image" content="${escapeHtml(image)}">`;
 }
 
-function documentHead({ title, description, url, image = siteOgImageUrl, extra = "" }) {
+function documentHead({ title, description, url, canonical = url, image = siteOgImageUrl, extra = "" }) {
   return `<meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>${escapeHtml(title)}</title>
 <link rel="icon" type="image/svg+xml" href="${url.includes("/daily/") ? "../../" : url.endsWith("/shop/") ? "../" : "./"}assets/favicon.svg">
-${socialMetaTags({ title, description, url, image })}
-<link rel="canonical" href="${url}">
+${socialMetaTags({ title, description, url: canonical, image })}
+<link rel="canonical" href="${escapeAttribute(canonical)}">
+<link rel="alternate" type="application/rss+xml" title="ひたすら数学の学習記録" href="${siteUrl}/feed.xml">
+${jsonLd({ "@context": "https://schema.org", "@type": "WebPage", url: canonical, name: title, description, inLanguage: "ja", isPartOf: { "@type": "WebSite", name: siteName, url: `${siteUrl}/` } })}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -193,13 +196,31 @@ footer { padding: 18px 24px; border-top: 1px solid var(--line); color: var(--ink
 }`;
 }
 
+function imageSizeAttributes(log, filename) {
+  const size = log.imageSizes?.[filename];
+  return size ? ` width="${size.width}" height="${size.height}"` : "";
+}
+
+function renderStudyNote(source) {
+  const tokens = markdown.parse(normalizeStudyNoteMarkdown(source), {});
+  const levels = tokens.filter((token) => token.type === "heading_open").map((token) => Number(token.tag.slice(1)));
+  const shift = levels.length ? 3 - Math.min(...levels) : 0;
+  for (const token of tokens) {
+    if (token.type !== "heading_open" && token.type !== "heading_close") continue;
+    const original = Number(token.tag.slice(1));
+    if (token.type === "heading_open") token.attrSet("class", `markdown-heading-original-${original}`);
+    token.tag = `h${Math.min(6, original + shift)}`;
+  }
+  return markdown.renderer.render(tokens, markdown.options, {});
+}
+
 function dailyLogDataAttributes(log) {
-  return `data-daily-log-entry data-category="${escapeAttribute(log.category)}" data-date-key="${log.dateKey}" data-date="${escapeAttribute(log.date)}" data-year="${log.dateKey.slice(0, 4)}" data-month="${log.dateKey.slice(4, 6)}" data-card-excerpt="${escapeAttribute(cardExcerptFromMarkdown(log.markdown))}" data-archive-excerpt="${escapeAttribute(excerptFromMarkdown(log.markdown))}" data-cover-image="${escapeAttribute(log.coverImage || "")}" data-page-count="${log.pageCount}"`;
+  return `data-daily-log-entry data-category="${escapeAttribute(log.category)}" data-date-key="${log.dateKey}" data-date="${escapeAttribute(log.date)}" data-year="${log.dateKey.slice(0, 4)}" data-month="${log.dateKey.slice(4, 6)}" data-card-excerpt="${escapeAttribute(cardExcerptFromMarkdown(log.markdown))}" data-archive-excerpt="${escapeAttribute(excerptFromMarkdown(log.markdown))}" data-cover-image="${escapeAttribute(log.coverImage || "")}" data-page-count="${log.pageCount}" data-cover-width="${log.imageSizes?.[log.coverImage]?.width || ""}" data-cover-height="${log.imageSizes?.[log.coverImage]?.height || ""}"`;
 }
 
 function createDailyLogCard(log) {
   const image = log.coverImage
-    ? `<img class="daily-log-image" src="./daily/${log.dateKey}/images/${encodeURIComponent(log.coverImage)}" alt="${escapeHtml(formatJapaneseDate(log.date))}の学習写真" loading="lazy">`
+    ? `<img class="daily-log-image" src="./daily/${log.dateKey}/images/${encodeURIComponent(log.coverImage)}" alt="${escapeAttribute(`${formatJapaneseDate(log.date)} ${log.category}の学習写真`)}"${imageSizeAttributes(log, log.coverImage)} loading="lazy" decoding="async">`
     : `<div class="daily-log-image-placeholder" aria-label="学習写真なし"><span>NO IMAGE</span></div>`;
   const pageLabel = `写真 ${log.pageCount}枚`;
   return `<article class="daily-log-card" ${dailyLogDataAttributes(log)}>
@@ -304,7 +325,7 @@ function homepageScript() {
 
   const applyData = (element, entry) => {
     element.dataset.dailyLogEntry = "";
-    for (const key of ["dateKey", "date", "year", "month", "category", "cardExcerpt", "archiveExcerpt", "coverImage", "pageCount"]) element.dataset[key] = entry[key];
+    for (const key of ["dateKey", "date", "year", "month", "category", "cardExcerpt", "archiveExcerpt", "coverImage", "pageCount", "coverWidth", "coverHeight"]) element.dataset[key] = entry[key];
   };
   const japaneseDate = (date) => {
     const [year, month, day] = date.split("-").map(Number);
@@ -324,7 +345,9 @@ function homepageScript() {
       const image = document.createElement("img");
       image.className = "daily-log-image";
       image.src = "./daily/" + entry.dateKey + "/images/" + encodeURIComponent(entry.coverImage);
-      image.alt = japaneseDate(entry.date) + "の学習写真";
+      image.alt = japaneseDate(entry.date) + " " + entry.category + "の学習写真";
+      if (entry.coverWidth && entry.coverHeight) { image.width = Number(entry.coverWidth); image.height = Number(entry.coverHeight); }
+      image.decoding = "async";
       image.loading = "lazy";
       media.append(image);
     } else {
@@ -511,7 +534,7 @@ function createHomePage(logs) {
   return `<!DOCTYPE html>
 <html lang="ja">
 <head>
-${documentHead({ title: "数学学習記録 | Math Study Log", description: defaultDescription, url: `${siteUrl}/study-log.html`, image: ogImage })}
+${documentHead({ title: "数学学習記録｜手書きノートと学習メモ｜ひたすら数学", description: "高校数学を学び直した日々の手書きノートと学習メモ。日付・年月・数学の教科と章から、これまでの学習記録を読むことができます。", url: `${siteUrl}/study-log.html`, image: ogImage })}
 <style>${baseStyles()}\n${homeStyles()}</style>
 </head>
 <body>
@@ -522,7 +545,7 @@ ${someCloudsLink()}
   <div class="header-guide-wrap"><span class="header-guide-copy">クーモとまなぶ</span><img class="header-guide" src="./images/kuumo/s1.png" alt="案内キャラクター クーモ"></div>
 </div></header>
 <main>
-  <p style="margin-bottom:24px"><a href="./">ひたすら数学 トップへ</a></p>
+  <p style="margin-bottom:24px"><a href="./">ひたすら数学 トップへ</a>　<a href="./shop/">自作数学教材</a>　<a href="./feed.xml">RSS</a></p>
   <section class="daily-log-section" aria-labelledby="daily-log-title">
     <div class="daily-log-heading"><div class="daily-log-kicker">LEARNING LOG</div><h2 id="daily-log-title">学習記録</h2></div>
     ${logContent}
@@ -532,13 +555,13 @@ ${someCloudsLink()}
   <div class="guide-divider" aria-hidden="true"><img class="divider-guide" src="./images/kuumo/s2.png" alt=""></div>
   <section class="about-section">
     <div class="about-kicker">MY GOAL</div>
-    <div class="about-title">64歳から、数学を学びなおしたい</div>
+    <h2 class="about-title">64歳から、数学を学びなおしたい</h2>
     <p class="about-text">数学をひとつずつ学び直しながら、<br>毎日の勉強を、紙の記録として残しています。<br><br>たくさん進む日も、少しだけの日も。<br>5年かけて、少しずつ積み上げていきます。</p>
   </section>
   <div class="section-divider"></div>
   <section class="about-section about-with-guide">
     <div class="about-kicker">ABOUT THIS STUDY</div>
-    <div class="about-title">このサイトについて</div>
+    <h2 class="about-title">このサイトについて</h2>
     <div class="about-start">STARTED AUGUST 2026</div>
     <p class="about-text">その日に勉強したノートや答案を、写真と短い記録で残しています。<br><br>見に来てくださって、ありがとうございます。<br>ここを見たあと、ほんの少しでも「自分もやろうかな」と思ってもらえたらうれしいです。<br><br>クーモと一緒に、今日も少しずつ。</p>
     <figure class="about-guide"><img class="about-guide-image" src="./images/kuumo/s3.png" alt="" aria-hidden="true" loading="lazy"><figcaption class="about-guide-caption">some clouds からちぎれて生まれた、学びの案内役クーモ。</figcaption></figure>
@@ -578,7 +601,7 @@ function dailyStyles() {
 .daily-markdown-content { font-size: 15px; line-height: 1.9; }
 .daily-markdown-content > *:first-child { margin-top: 0; }
 .daily-markdown-content h1, .daily-markdown-content h2, .daily-markdown-content h3 { margin: 30px 0 12px; line-height: 1.55; }
-.daily-markdown-content h1 { font-size: 21px; } .daily-markdown-content h2 { font-size: 18px; } .daily-markdown-content h3 { font-size: 16px; }
+.daily-markdown-content .markdown-heading-original-1 { font-size: 21px; } .daily-markdown-content .markdown-heading-original-2 { font-size: 18px; } .daily-markdown-content .markdown-heading-original-3 { font-size: 16px; }
 .daily-markdown-content p, .daily-markdown-content ul, .daily-markdown-content ol, .daily-markdown-content blockquote, .daily-markdown-content pre, .daily-markdown-content table { margin: 0 0 18px; }
 .daily-markdown-content ul, .daily-markdown-content ol { max-width: 100%; margin: .75rem 0 .75rem 1.5rem; padding-left: 1rem; }
 .daily-markdown-content li { margin: .35rem 0; line-height: 1.8; overflow-wrap: anywhere; }
@@ -617,15 +640,18 @@ function createDailyPage(log, index, logs, categoryView) {
   const markdownSource = withoutFirstHeading(log.markdown);
   const noteHeading = /^##[ \t]+記録メモ[ \t]*\r?$/m.test(log.markdown) ? "記録メモ" : "STUDY NOTE";
   const note = markdownSource
-    ? `<section class="daily-markdown" aria-labelledby="daily-markdown-heading"><h2 class="daily-markdown-heading" id="daily-markdown-heading">${noteHeading}</h2><div class="daily-markdown-content">${markdown.render(normalizeStudyNoteMarkdown(markdownSource))}</div></section>`
+    ? `<section class="daily-markdown" aria-labelledby="daily-markdown-heading"><h2 class="daily-markdown-heading" id="daily-markdown-heading">${noteHeading}</h2><div class="daily-markdown-content">${renderStudyNote(markdownSource)}</div></section>`
     : "";
-  const description = excerptFromMarkdown(log.markdown, 140) || defaultDescription;
+  const context = [category, log.material, log.scope].filter(Boolean).join("・");
+  const pageTitle = `${formatDotDate(log.date)} ${context ? `${context}｜` : ""}数学学習記録｜${siteName}`;
+  const description = `${formatJapaneseDate(log.date)}の数学学習記録。${context ? `${context}。` : ""}${excerptFromMarkdown(log.markdown, 120) || `学習写真${photos.length}枚と、その日の学習内容を掲載しています。`}`;
+  const canonical = `${siteUrl}/daily/${log.dateKey}/`;
   const coverUrl = coverImage ? `${siteUrl}/daily/${log.dateKey}/images/${encodeURIComponent(coverImage)}` : siteOgImageUrl;
   const images = photos.length
     ? photos.map((image, imageIndex) => `<figure class="daily-sheet">
   <figcaption class="daily-sheet-label">写真 ${imageIndex + 1} / ${photos.length}枚</figcaption>
   <a class="daily-sheet-link" href="./images/${encodeURIComponent(image)}" target="_blank" rel="noopener" aria-label="${escapeHtml(formatJapaneseDate(log.date))} 写真${imageIndex + 1}を原寸で開く">
-    <img class="daily-sheet-image" src="./images/${encodeURIComponent(image)}" alt="${escapeHtml(formatJapaneseDate(log.date))} 学習記録 ページ${imageIndex + 1}" loading="lazy">
+    <img class="daily-sheet-image" src="./images/${encodeURIComponent(image)}" alt="${escapeAttribute(`${formatJapaneseDate(log.date)} ${category}${log.scope ? ` ${log.scope}` : ""}の学習ノート 写真${imageIndex + 1}`)}"${imageSizeAttributes(log, image)} loading="${imageIndex === 0 ? "eager" : "lazy"}" decoding="async">
   </a>
 </figure>`).join("\n")
     : `<p class="daily-no-images">学習写真はありません。</p>`;
@@ -637,14 +663,14 @@ function createDailyPage(log, index, logs, categoryView) {
   return `<!DOCTYPE html>
 <html lang="ja">
 <head>
-${documentHead({ title: `${formatDotDate(log.date)} | 数学学習記録`, description, url, image: coverUrl, extra: mathJaxTags() })}
+${documentHead({ title: pageTitle, description, url, canonical, image: coverUrl, extra: /\$|\\\(|\\\[/.test(markdownSource) ? mathJaxTags() : "" })}
 <style>${baseStyles()}\n${dailyStyles()}</style>
 </head>
 <body>
 ${someCloudsLink()}
 <header><div class="header-inner"><div class="header-title">MATH STUDY LOG</div><div class="header-date">数学学習記録</div><div class="header-guide-wrap"><span class="header-guide-copy">クーモとまなぶ</span><img class="header-guide" src="../../images/kuumo/s1.png" alt="案内キャラクター クーモ"></div></div></header>
 <main class="record-main">
-  <div class="page-actions"><a class="text-link" href="../../study-log.html">← 学習記録へ戻る</a>　<a class="text-link" href="../../">ひたすら数学 トップへ</a></div>
+  <div class="page-actions"><a class="text-link" href="../../study-log.html">← 学習記録へ戻る</a>　<a class="text-link" href="../../">ひたすら数学 トップへ</a>　<a class="text-link" href="../../shop/">自作数学教材</a></div>
   <div class="page-head"><div class="page-kicker">LEARNING LOG</div><h1>${formatDotDate(log.date)}</h1><p class="log-category">${escapeHtml(category)}</p></div>
   <article class="daily-entry">
     <section class="daily-sheets" aria-label="${escapeHtml(formatJapaneseDate(log.date))}の学習写真">${images}</section>
@@ -679,17 +705,39 @@ function retainedDailyKeys(logs) {
 
 function writeSitemap(logs) {
   const dailyKeys = [...logs.map((log) => log.dateKey), ...retainedDailyKeys(logs)];
-  const urls = [`${siteUrl}/`, `${siteUrl}/study-log.html`, `${siteUrl}/shop/`, ...dailyKeys.map((key) => `${siteUrl}/daily/${key}/`)];
+  const common = ["scripts/build.js", "scripts/seo.js"];
+  const records = new Map(logs.map((log) => [log.dateKey, log]));
+  const entries = [
+    { url: `${siteUrl}/`, paths: [...common, "scripts/site-pages.js"] },
+    { url: `${siteUrl}/study-log.html`, paths: [...common, "scripts/load-logs.js", "logs"] },
+    { url: `${siteUrl}/shop/`, paths: [...common, "scripts/site-pages.js", "scripts/shop-products.html", "public/assets/products"] },
+    ...dailyKeys.map((key) => ({ url: `${siteUrl}/daily/${key}/`, paths: records.has(key) ? [...common, "scripts/load-logs.js", path.relative(rootDir, records.get(key).sourceDir)] : [`public/daily/${key}`] }))
+  ];
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls.map((url) => `  <url>\n    <loc>${url}</loc>\n  </url>`).join("\n")}
+${entries.map(({ url, paths }) => { const modified = lastModified(rootDir, paths); return `  <url>\n    <loc>${escapeHtml(url)}</loc>${modified ? `\n    <lastmod>${modified}</lastmod>` : ""}\n  </url>`; }).join("\n")}
 </urlset>
 `;
   fs.writeFileSync(path.join(publicDir, "sitemap.xml"), xml, "utf8");
 }
 
+function writeRss(logs) {
+  const sorted = [...logs].sort((a, b) => b.dateKey.localeCompare(a.dateKey)).slice(0, 30);
+  const modified = lastModified(rootDir, ["logs", "scripts/build.js", "scripts/seo.js"]);
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>
+<title>${siteName}｜数学学習記録</title><link>${siteUrl}/study-log.html</link>
+<description>${escapeHtml(defaultDescription)}</description><language>ja</language>
+<atom:link href="${siteUrl}/feed.xml" rel="self" type="application/rss+xml"/>
+${modified ? `<lastBuildDate>${new Date(modified).toUTCString()}</lastBuildDate>` : ""}
+${sorted.map((log) => `<item><title>${escapeHtml(`${formatDotDate(log.date)} ${log.category}の学習記録`)}</title><link>${siteUrl}/daily/${log.dateKey}/</link><guid isPermaLink="true">${siteUrl}/daily/${log.dateKey}/</guid><pubDate>${new Date(`${log.date}T00:00:00+09:00`).toUTCString()}</pubDate><description>${escapeHtml(excerptFromMarkdown(log.markdown) || `${formatJapaneseDate(log.date)}の${log.category}の学習記録。学習写真${log.pageCount}枚。`)}</description></item>`).join("\n")}
+</channel></rss>\n`;
+  fs.writeFileSync(path.join(publicDir, "feed.xml"), xml, "utf8");
+}
+
 function build() {
   const logs = loadLogs(logsDir);
+  for (const log of logs) log.imageSizes = Object.fromEntries(log.images.map((name) => [name, webpSize(path.join(log.sourceDir, name))]));
   cleanPublicOutput();
   for (const [index, log] of logs.entries()) {
     const outputDir = path.join(dailyOutputDir, log.dateKey);
@@ -713,6 +761,7 @@ function build() {
   fs.mkdirSync(path.join(publicDir, "shop"), { recursive: true });
   fs.writeFileSync(path.join(publicDir, "shop/index.html"), createShopPage({ documentHead, siteUrl }), "utf8");
   writeSitemap(logs);
+  writeRss(logs);
   fs.writeFileSync(path.join(publicDir, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${siteUrl}/sitemap.xml\n`, "utf8");
   console.log("Math Study Log build complete.");
   console.log(`Daily logs : ${logs.length}`);

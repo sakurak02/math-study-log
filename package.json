@@ -5,7 +5,8 @@
   "description": "Daily math study photos and Markdown notes",
   "scripts": {
     "build": "node scripts/build.js",
-    "test": "node --test"
+    "test": "node --test",
+    "check:seo": "node scripts/check-seo.js"
   },
   "repository": {
     "type": "git",

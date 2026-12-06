@@ -1,8 +1,9 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { jsonLd } = require("./seo");
 
 const title = "ひたすら数学｜64歳からの高校数学学び直し・学習記録";
-const description = "64歳から高校数学を学び直す日々の記録。Focus Goldの学習動画や手書きの数学ノート、自作数学教材を公開しています。";
+const description = "64歳から高校数学を学び直す日々の記録。手書きの数学ノートと学習メモ、自作数学教材を公開しています。";
 // Set to true to restore the Focus Gold entrance without removing its link or markup.
 const showFocusGold = false;
 const youtubeUrl = "https://www.youtube.com/@sakurak02";
@@ -145,10 +146,21 @@ if (/^#(?:daily-log-|category-title$)/.test(location.hash)) {
 
 function createShopPage({ documentHead, siteUrl }) {
   const products = fs.readFileSync(path.join(__dirname, "shop-products.html"), "utf8");
+  // Derive discovery metadata from the same HTML that renders the catalog.
+  const items = [...products.matchAll(/<article\b[^]*?<\/article>/g)].map(([html], index) => {
+    const heading = html.match(/<h[23]\b[^>]*id="([^"]+)"[^>]*>([^]*?)<\/h[23]>/);
+    const image = html.match(/<img\b[^>]*src="([^"]+)"/);
+    if (!heading || !image) throw new Error("教材には見出しID・商品名・画像が必要です。");
+    const text = heading[2].replace(/<[^>]+>/g, "").replace(/&#(x[0-9a-f]+|\d+);/gi, (_, code) => String.fromCodePoint(code[0].toLowerCase() === "x" ? parseInt(code.slice(1), 16) : Number(code))).replace(/&(amp|quot|apos|lt|gt);/g, (_, name) => ({ amp: "&", quot: '\"', apos: "'", lt: "<", gt: ">" }[name]));
+    return { "@type": "ListItem", position: index + 1, name: text, url: `${siteUrl}/shop/#${heading[1]}`, image: new URL(image[1], `${siteUrl}/shop/`).href };
+  });
+  const catalogMeta = jsonLd({ "@context": "https://schema.org", "@type": "ItemList", name: "自作数学教材", numberOfItems: items.length, itemListElement: items });
+  let imageIndex = 0;
+  const productHtml = products.replace(/<img\b/g, () => `<img loading="${imageIndex++ < 2 ? "eager" : "lazy"}"`);
   return `<!DOCTYPE html>
 <html lang="ja">
 <head>
-${documentHead({ title: "Shop｜自作数学教材｜ひたすら数学", description: "高校数学の理解と演習のために作った数学教材。積分、複素数平面、2次関数、式と曲線の教材をご紹介します。", url: `${siteUrl}/shop/` })}
+${documentHead({ title: "Shop｜自作数学教材｜ひたすら数学", description: `高校数学の理解と演習のために作った自作数学教材${items.length}点を紹介。各教材の内容・価格と、BOOTHの販売ページをご案内します。`, url: `${siteUrl}/shop/`, extra: catalogMeta })}
 <meta name="theme-color" content="#263548">
 <style>${styles()}</style>
 </head>
@@ -158,8 +170,8 @@ ${documentHead({ title: "Shop｜自作数学教材｜ひたすら数学", descri
 <main class="shop-main" id="main">
   <a class="back-link" href="../">トップページへ戻る</a>
   <div class="shop-intro"><h1>Shop</h1><p class="shop-label">自作数学教材</p><p class="shop-description">数学を理解し、手を動かして身につけるために。<br>AIと一緒に作った数学教材を並べています。<br>商品の詳細・ご購入はBOOTHでご覧いただけます。</p></div>
-  <section aria-label="数学教材一覧" class="books-list">${products.replaceAll('<h3 ', '<h2 ').replaceAll('</h3>', '</h2>')}</section>
-  <p class="shop-bottom"><a class="back-link" href="../">トップページへ戻る</a></p>
+  <section aria-label="数学教材一覧" class="books-list">${productHtml.replaceAll('<h3 ', '<h2 ').replaceAll('</h3>', '</h2>')}</section>
+  <p class="shop-bottom"><a class="back-link" href="../">トップページへ戻る</a>　<a class="back-link" href="../study-log.html">数学学習記録</a></p>
 </main>
 ${footer()}
 </body>
