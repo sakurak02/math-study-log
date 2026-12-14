@@ -148,7 +148,7 @@ test("empty build keeps branding, verification files and previously published da
 
   assert.match(page, /学習記録はまだありません。/);
   assert.match(page, /数学をひとつずつ学び直しながら、/);
-  assert.match(page, /その日に勉強したノートや答案を、写真と短い記録で残しています。/);
+  assert.match(page, /その日に勉強したノートや答案を、画像と短いコメントで残しています。/);
   assert.match(page, /images\/kuumo\/s1\.png/);
   assert.match(page, /images\/kuumo\/s2\.png/);
   assert.match(page, /images\/kuumo\/s3\.png/);

@@ -545,7 +545,7 @@ ${someCloudsLink()}
   <div class="header-guide-wrap"><span class="header-guide-copy">クーモとまなぶ</span><img class="header-guide" src="./images/kuumo/s1.png" alt="案内キャラクター クーモ"></div>
 </div></header>
 <main>
-  <p style="margin-bottom:24px"><a href="./">ひたすら数学 トップへ</a>　<a href="./shop/">自作数学教材</a>　<a href="./feed.xml">RSS</a></p>
+  <p style="margin-bottom:24px"><a href="./">ひたすら数学 トップへ</a>　<a href="./shop/">自作数学教材</a></p>
   <section class="daily-log-section" aria-labelledby="daily-log-title">
     <div class="daily-log-heading"><div class="daily-log-kicker">LEARNING LOG</div><h2 id="daily-log-title">学習記録</h2></div>
     ${logContent}
@@ -556,14 +556,14 @@ ${someCloudsLink()}
   <section class="about-section">
     <div class="about-kicker">MY GOAL</div>
     <h2 class="about-title">64歳から、数学を学びなおしたい</h2>
-    <p class="about-text">数学をひとつずつ学び直しながら、<br>毎日の勉強を、紙の記録として残しています。<br><br>たくさん進む日も、少しだけの日も。<br>5年かけて、少しずつ積み上げていきます。</p>
+    <p class="about-text">数学をひとつずつ学び直しながら、<br>日々の学びを記録しています。<br><br>たくさん進む日も、少しだけの日も。<br>5年かけて、少しずつ積み上げていきます。</p>
   </section>
   <div class="section-divider"></div>
   <section class="about-section about-with-guide">
     <div class="about-kicker">ABOUT THIS STUDY</div>
     <h2 class="about-title">このサイトについて</h2>
     <div class="about-start">STARTED AUGUST 2026</div>
-    <p class="about-text">その日に勉強したノートや答案を、写真と短い記録で残しています。<br><br>見に来てくださって、ありがとうございます。<br>ここを見たあと、ほんの少しでも「自分もやろうかな」と思ってもらえたらうれしいです。<br><br>クーモと一緒に、今日も少しずつ。</p>
+    <p class="about-text">その日に勉強したノートや答案を、画像と短いコメントで残しています。<br><br>見に来てくださって、ありがとうございます。<br>ここを見たあと、ほんの少しでも「自分もやろうかな」と思ってもらえたらうれしいです。<br><br>クーモと一緒に、今日も少しずつ。</p>
     <figure class="about-guide"><img class="about-guide-image" src="./images/kuumo/s3.png" alt="" aria-hidden="true" loading="lazy"><figcaption class="about-guide-caption">some clouds からちぎれて生まれた、学びの案内役クーモ。</figcaption></figure>
   </section>
 </main>
