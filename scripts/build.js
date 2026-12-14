@@ -551,7 +551,6 @@ ${someCloudsLink()}
     ${logContent}
   </section>
   ${createCategoryIndex(sorted)}
-  ${retainedDailyKeys(logs).length ? `<section class="category-index" aria-label="以前の学習記録"><h2 class="daily-log-kicker">以前の学習記録</h2>${retainedDailyKeys(logs).map((key) => `<p><a href="./daily/${key}/">${key.slice(0, 4)}.${key.slice(4, 6)}.${key.slice(6)}</a></p>`).join("")}</section>` : ""}
   <div class="guide-divider" aria-hidden="true"><img class="divider-guide" src="./images/kuumo/s2.png" alt=""></div>
   <section class="about-section">
     <div class="about-kicker">MY GOAL</div>
